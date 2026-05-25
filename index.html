@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bài 8: Chuyển động biến đổi - Gia tốc</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+    <script>
+        MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']],
+                processEscapes: true
+            },
+            svg: { fontCache: 'global' }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .drag-item { cursor: grab; }
+        .drag-item:active { cursor: grabbing; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease, transform 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; transform: translate(-50%, -10px); }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+    <div id="app" class="max-w-6xl mx-auto p-4 flex flex-col h-screen overflow-hidden relative">
+        
+        <transition name="fade">
+            <div v-if="toast.show" 
+                 class="absolute top-20 left-1/2 transform -translate-x-1/2 z-50 px-6 py-3 rounded-lg shadow-xl text-white font-bold text-center"
+                 :class="toast.isError ? 'bg-red-600' : 'bg-green-600'">
+                <span v-html="toast.message"></span>
+            </div>
+        </transition>
+
+        <header class="bg-indigo-900 text-white p-4 rounded-t-lg shadow-md flex justify-between items-center flex-shrink-0">
+            <div>
+                <h1 class="text-2xl font-bold uppercase tracking-tight">VẬT LÍ 10 - BÀI 8</h1>
+                <p class="text-sm opacity-90">Lập luận xây dựng khái niệm Gia tốc từ thực nghiệm</p>
+            </div>
+            <div class="hidden md:block font-semibold italic text-indigo-300">
+                Sự biến thiên của vận tốc
+            </div>
+        </header>
+
+        <nav class="bg-white shadow-md flex overflow-x-auto no-scrollbar rounded-b-lg mb-4 flex-shrink-0">
+            <button v-for="(tab, index) in tabs" :key="index" 
+                @click="changeTab(index + 1)"
+                class="flex-1 py-3 px-4 font-semibold text-center border-b-4 transition-colors whitespace-nowrap text-sm"
+                :class="activeTab === index + 1 ? 'border-indigo-600 text-indigo-600 bg-indigo-50' : 'border-transparent text-gray-600 hover:bg-gray-100'">
+                {{ tab }}
+            </button>
+        </nav>
+
+        <main class="flex-1 overflow-y-auto bg-white rounded-lg shadow-md p-6 no-scrollbar relative">
+            
+            <div v-show="activeTab === 1" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-indigo-800 mb-2 border-b pb-2">🕹️ Hoạt động: Nhật ký biến thiên vận tốc</h2>
+                <p class="italic text-gray-600 text-xs mb-4">Dựa vào số liệu vận tốc tức thời ghi nhận được, hãy kéo thẻ giá trị độ biến thiên vận tốc Δv tương ứng thả vào bảng số liệu.</p>
+                
+                <div class="p-4 bg-gray-50 rounded-lg min-h-[80px] flex flex-wrap justify-center gap-3 border-2 border-dashed border-gray-300 mb-6 flex-shrink-0"
+                     @dragover.prevent @drop="drop('source')">
+                    <div v-for="item in sourceNumbers" :key="item.id"
+                         draggable="true" @dragstart="dragStart(item, 'source')"
+                         class="drag-item bg-white border-2 border-indigo-500 text-indigo-900 font-bold px-4 py-2 rounded shadow text-sm hover:bg-indigo-50 transition">
+                        Δv = {{ item.val }} m/s
+                    </div>
+                    <div v-if="sourceNumbers.length === 0" class="text-green-600 font-bold italic text-sm self-center">
+                        🎉 Tuyệt vời! Bạn đã tính toán chính xác độ dời vận tốc!
+                    </div>
+                </div>
+
+                <div class="flex-1 overflow-x-auto">
+                    <table class="w-full border-collapse border border-gray-300 text-sm text-center">
+                        <thead>
+                            <tr class="bg-indigo-100 text-indigo-900">
+                                <th class="border p-3">Thời điểm t (s)</th>
+                                <th class="border p-3">Vận tốc tức thời v (m/s)</th>
+                                <th class="border p-3 w-1/3">Độ biến thiên vận tốc Δv (m/s) so với mốc trước</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td class="border p-3 font-mono">0</td><td class="border p-3 font-mono">2.0</td><td class="border p-3 bg-gray-200">Mốc bắt đầu</td></tr>
+                            <tr v-for="(row, idx) in tableData" :key="idx">
+                                <td class="border p-3 font-mono">{{ row.t.toFixed(1) }}</td>
+                                <td class="border p-3 font-mono">{{ row.v.toFixed(1) }}</td>
+                                <td class="border p-3" @dragover.prevent @drop="drop(idx)">
+                                    <div v-if="row.userVal" class="bg-green-100 border-2 border-green-500 text-green-800 font-bold py-1 px-2 rounded-lg inline-block">
+                                        🎯 Δv = {{ row.userVal }} m/s
+                                    </div>
+                                    <div v-else class="border-2 border-dashed border-gray-400 text-gray-400 py-1 rounded text-[10px]">Thả thẻ Δv vào đây</div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 2">
+                <h2 class="text-xl font-bold text-indigo-800 mb-2 border-b pb-2">📚 Xây dựng công thức Gia tốc từ lập luận số liệu</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="space-y-4 text-sm leading-relaxed">
+                        <div class="bg-indigo-50 border-l-4 border-indigo-700 p-4 rounded-lg shadow-sm">
+                            <h3 class="font-bold text-indigo-950 text-base mb-2">1. Lập luận từ thực nghiệm</h3>
+                            <p class="mb-2">Khi vật chuyển động trên máng nghiêng, vận tốc tăng dần đều. Ta gọi:</p>
+                            <ul class="list-disc ml-5 space-y-1 text-xs text-indigo-900">
+                                <li>Độ biến thiên vận tốc: $\Delta v = v_2 - v_1$</li>
+                                <li>Khoảng thời gian biến thiên: $\Delta t = t_2 - t_1$</li>
+                            </ul>
+                        </div>
+                        <div class="bg-white border border-indigo-200 p-4 rounded-lg shadow-sm">
+                            <h3 class="font-bold text-indigo-800 text-base mb-2">2. Định nghĩa Gia tốc</h3>
+                            <p class="mb-2">Gia tốc đại số là đại lượng đặc trưng cho tốc độ biến thiên của vận tốc theo thời gian:</p>
+                            <div class="bg-indigo-900 text-white p-3 rounded text-center my-3">
+                                <span class="text-xl font-bold">
+                                    $$a = \frac{\Delta v}{\Delta t} = \frac{v_2 - v_1}{t_2 - t_1}$$
+                                </span>
+                            </div>
+                            <p class="text-xs italic text-gray-500">• Đơn vị tiêu chuẩn: mét trên giây bình phương ($\text{m/s}^2$).</p>
+                        </div>
+                    </div>
+                    <div class="bg-white border rounded-lg p-4 flex flex-col items-center justify-center shadow-sm">
+                        <p class="text-xs font-bold text-gray-500 mb-4">ĐỒ THỊ VẬN TỐC - THỜI GIAN ($v - t$)</p>
+                        <svg viewBox="0 0 300 200" class="w-full h-auto">
+                            <line x1="40" y1="20" x2="40" y2="170" stroke="#334155" stroke-width="2"/>
+                            <line x1="40" y1="170" x2="280" y2="170" stroke="#334155" stroke-width="2"/>
+                            <text x="25" y="25" font-size="10" font-weight="bold" fill="#334155">v (m/s)</text>
+                            <text x="270" y="185" font-size="10" font-weight="bold" fill="#334155">t (s)</text>
+                            
+                            <line x1="40" y1="150" x2="240" y2="40" stroke="#4f46e5" stroke-width="3"/>
+                            <text x="100" y="80" fill="#4f46e5" font-weight="bold" font-size="10" transform="rotate(-30, 100, 80)">Gia tốc a = độ dốc</text>
+                            
+                            <line x1="90" y1="122.5" x2="190" y2="122.5" stroke="#f97316" stroke-width="1.5" stroke-dasharray="4,3"/>
+                            <line x1="190" y1="122.5" x2="190" y2="67.5" stroke="#f97316" stroke-width="1.5" stroke-dasharray="4,3"/>
+                            <text x="130" y="135" fill="#f97316" font-size="9" font-weight="bold">Δt</text>
+                            <text x="195" y="100" fill="#f97316" font-size="9" font-weight="bold">Δv</text>
+                        </svg>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 3" class="h-full flex flex-col">
+                <h2 class="text-xl font-bold text-indigo-800 mb-2 border-b pb-2">🔬 Phòng thí nghiệm Động lực học: Đo Gia tốc Máng nghiêng</h2>
+                
+                <div class="bg-gray-800 text-white p-4 rounded-lg mb-4 flex flex-col md:flex-row gap-6 border-b-4 border-indigo-600 items-center justify-between">
+                    <div class="flex-1 w-full space-y-3">
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="text-[10px] font-bold text-indigo-300 uppercase tracking-widest block mb-1">Gia tốc thiết lập (a):</label>
+                                <div class="flex items-center gap-2">
+                                    <input type="range" v-model.number="simA" min="0.5" max="4.0" step="0.5" class="w-full accent-indigo-500" :disabled="isRunning">
+                                    <span class="text-sm font-mono font-bold w-16">{{ simA.toFixed(1) }} m/s²</span>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-[10px] font-bold text-indigo-300 uppercase tracking-widest block mb-1">Thời gian khảo sát (Δt):</label>
+                                <div class="flex items-center gap-2">
+                                    <input type="range" v-model.number="simDt" min="1.0" max="3.0" step="0.5" class="w-full accent-indigo-500" :disabled="isRunning">
+                                    <span class="text-sm font-mono font-bold w-16">{{ simDt.toFixed(1) }} s</span>
+                                </div>
+                            </div>
+                        </div>
+                        <button @click="startSim" :disabled="isRunning"
+                                class="w-full py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-gray-600 rounded font-bold transition text-sm">
+                            🚀 THẢ XE THÍ NGHIỆM
+                        </button>
+                    </div>
+
+                    <div class="w-full md:w-5/12 grid grid-cols-2 gap-2 bg-slate-900 p-3 rounded-lg border border-slate-700">
+                        <div class="text-center border-r border-slate-700">
+                            <p class="text-[9px] text-gray-400 font-bold uppercase">Vận tốc v₁ (t=0)</p>
+                            <p class="text-xl font-mono font-bold text-indigo-400">1.0 <span class="text-[10px]">m/s</span></p>
+                        </div>
+                        <div class="text-center">
+                            <p class="text-[9px] text-gray-400 font-bold uppercase">Vận tốc v₂ (t=Δt)</p>
+                            <p class="text-xl font-mono font-bold text-green-400"><span>{{ vFinal.toFixed(2) }}</span> <span class="text-[10px]">m/s</span></p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-6 min-h-[250px]">
+                    <div class="bg-slate-200 rounded-lg p-4 relative overflow-hidden border shadow-inner flex flex-col justify-between">
+                        <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wider">Mô phỏng vật trượt nhanh dần đều</span>
+                        <div class="flex-1 flex items-center justify-center">
+                            <svg viewBox="0 0 400 150" class="w-full">
+                                <path d="M 50 20 L 350 120" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+                                <path d="M 50 120 L 350 120" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,2"/>
+                                <line x1="70" y1="15" x2="70" y2="45" stroke="#ef4444" stroke-width="2"/>
+                                <text x="65" y="10" font-size="8" font-weight="bold" fill="#ef4444">Cổng 1</text>
+                                <line :x1="70 + simDt*80" y1="15 + simDt*26.6" :x2="70 + simDt*80" y2="45 + simDt*26.6" stroke="#ef4444" stroke-width="2"/>
+                                <text :x="65 + simDt*80" :y="10 + simDt*26.6" font-size="8" font-weight="bold" fill="#ef4444">Cổng 2</text>
+                                
+                                <g :style="{ transform: `translate(${carPos.x}px, ${carPos.y}px) rotate(18.4deg)` }">
+                                    <rect x="-15" y="-10" width="30" height="15" fill="#4f46e5" rx="2"/>
+                                    <circle cx="-8" cy="8" r="4" fill="#000"/>
+                                    <circle cx="8" cy="8" r="4" fill="#000"/>
+                                </g>
+                            </svg>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg p-4 border shadow-sm flex flex-col">
+                        <h3 class="text-center font-bold text-slate-500 text-xs tracking-widest uppercase mb-4">Lập luận xây dựng công thức</h3>
+                        <div class="flex-1 space-y-4">
+                            <div class="flex justify-between items-center bg-gray-50 p-2 rounded border">
+                                <span class="text-xs font-semibold">1. Biến thiên vận tốc Δv:</span>
+                                <span class="font-mono font-bold text-indigo-600">v₂ - v₁ = <span>{{ (vFinal - 1).toFixed(2) }}</span> m/s</span>
+                            </div>
+                            <div class="flex justify-between items-center bg-gray-50 p-2 rounded border">
+                                <span class="text-xs font-semibold">2. Thời gian khảo sát Δt:</span>
+                                <span class="font-mono font-bold text-orange-600"><span>{{ simDt.toFixed(1) }}</span> s</span>
+                            </div>
+                            <div class="flex-1 flex flex-col items-center justify-center bg-indigo-50 rounded-lg border-2 border-indigo-200 p-4 text-center">
+                                <p class="text-[10px] text-indigo-700 font-bold uppercase mb-2">Thương số Gia tốc (a = Δv/Δt)</p>
+                                <p class="text-3xl font-mono font-bold text-indigo-900">
+                                    <span>{{ ((vFinal - 1) / simDt).toFixed(2) }}</span> <span class="text-sm">m/s²</span>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-show="activeTab === 4">
+                <h2 class="text-xl font-bold text-indigo-800 mb-2 border-b pb-2">📝 Trắc nghiệm Phân tích Gia tốc</h2>
+                <div class="space-y-6">
+                    <div v-for="(q, qIndex) in questions" :key="q.id" class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <p class="font-bold text-slate-800 mb-3 text-sm">Câu {{ qIndex + 1 }}: <span v-html="q.text"></span></p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                            <button v-for="(opt, oIndex) in q.options" :key="oIndex"
+                                @click="selectOption(q.id, oIndex)"
+                                class="text-left px-4 py-3 border rounded-md transition-all duration-200 text-xs hover:bg-indigo-50"
+                                :class="getOptionClass(q, oIndex)">
+                                <span class="font-bold mr-2">{{ String.fromCharCode(65 + oIndex) }}.</span>
+                                <span v-html="opt.text"></span>
+                            </button>
+                        </div>
+                        <div v-if="q.selected !== null" 
+                             class="mt-3 p-4 rounded-md text-xs border font-medium leading-relaxed"
+                             :class="q.options[q.selected].isCorrect ? 'bg-green-100 border-green-400 text-green-800' : 'bg-red-100 border-red-400 text-red-900'">
+                            💡 <strong>Phân tích kĩ thuật:</strong> <span v-html="q.options[q.selected].feedback"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </main>
+    </div>
+
+    <script>
+        const { createApp, ref, onMounted, nextTick } = Vue;
+
+        createApp({
+            setup() {
+                const tabs = ['1. Khởi động', '2. Lý thuyết', '3. Mô phỏng', '4. Trắc nghiệm'];
+                const activeTab = ref(1);
+
+                const triggerMathJax = () => {
+                    nextTick(() => {
+                        try {
+                            if (window.MathJax && window.MathJax.typesetPromise) {
+                                window.MathJax.typesetPromise().catch(e => console.error(e));
+                            }
+                        } catch (e) { console.error(e); }
+                    });
+                };
+
+                const changeTab = (t) => {
+                    activeTab.value = t;
+                    triggerMathJax();
+                };
+
+                // --- TAB 1: KÉO THẢ (Đã thay thế LaTeX bằng Unicode sạch 100%) ---
+                const toast = ref({ show: false, message: '', isError: false });
+                let toastTimer = null;
+
+                const showToast = (msg, isError) => {
+                    toast.value = { show: true, message: msg, isError };
+                    if (toastTimer) clearTimeout(toastTimer);
+                    toastTimer = setTimeout(() => { toast.value.show = false; }, 2000);
+                };
+
+                const sourceNumbers = ref([
+                    { id: 101, val: '1.5', targetIdx: 0 },
+                    { id: 102, val: '2.5', targetIdx: 1 },
+                    { id: 103, val: '2.0', targetIdx: 2 }
+                ].sort(() => Math.random() - 0.5));
+
+                const tableData = ref([
+                    { t: 1.0, v: 3.5, correctVal: '1.5', userVal: null },
+                    { t: 2.0, v: 6.0, correctVal: '2.5', userVal: null },
+                    { t: 3.0, v: 8.0, correctVal: '2.0', userVal: null }
+                ]);
+
+                const draggedItem = ref(null);
+                const dragStart = (item, source) => { draggedItem.value = { item, source }; };
+                
+                const drop = (idx) => {
+                    if(!draggedItem.value) return;
+                    const { item, source } = draggedItem.value;
+                    if (idx === 'source') return;
+                    
+                    if (item.val !== tableData.value[idx].correctVal) {
+                        showToast('❌ Bạn tính sai rồi! Độ biến thiên v = v_sau - v_trước.', true);
+                        draggedItem.value = null;
+                        return;
+                    }
+
+                    showToast('✅ Tính nhẩm vô cùng chính xác!', false);
+                    tableData.value[idx].userVal = item.val;
+                    sourceNumbers.value = sourceNumbers.value.filter(n => n.id !== item.id);
+                    draggedItem.value = null;
+                };
+
+                // --- TAB 3: MÔ PHỎNG ĐỘNG LỰC HỌC ---
+                const simA = ref(1.0);
+                const simDt = ref(2.0);
+                const isRunning = ref(false);
+                const carPos = ref({ x: 70, y: 26 });
+                const vFinal = ref(1.0);
+
+                const startSim = () => {
+                    isRunning.value = true;
+                    carPos.value = { x: 70, y: 26 };
+                    const v0 = 1.0;
+                    const a = simA.value;
+                    const dt_limit = simDt.value;
+                    
+                    let startTime = null;
+                    const duration = 2000;
+
+                    const step = (timestamp) => {
+                        if (!startTime) startTime = timestamp;
+                        const elapsed = timestamp - startTime;
+                        const progress = Math.min(elapsed / duration, 1);
+                        
+                        const tVirtual = progress * dt_limit;
+                        const sVirtual = v0 * tVirtual + 0.5 * a * tVirtual * tVirtual;
+                        
+                        carPos.value.x = 70 + (sVirtual * 50) * 0.95;
+                        carPos.value.y = 26 + (sVirtual * 50) * 0.316;
+                        vFinal.value = v0 + a * tVirtual;
+
+                        if (progress < 1) {
+                            requestAnimationFrame(step);
+                        } else {
+                            isRunning.value = false;
+                        }
+                    };
+                    requestAnimationFrame(step);
+                };
+
+                // --- TAB 4: TRẮC NGHIỆM ---
+                const questions = ref([
+                    {
+                        id: 1,
+                        text: 'Một vật chuyển động có vận tốc biến thiên từ $10~m/s$ lên $15~m/s$ trong khoảng thời gian $2,5~s$. Gia tốc của vật là:',
+                        options: [
+                            { text: '$5~m/s^2$', isCorrect: false, feedback: 'Bẫy: Bạn mới chỉ tính $\\Delta v$, chưa chia cho $\\Delta t$.' },
+                            { text: '$2~m/s^2$', isCorrect: true, feedback: 'Đúng: $a = \\frac{15-10}{2,5} = \\frac{5}{2,5} = 2~m/s^2$.' },
+                            { text: '$12,5~m/s^2$', isCorrect: false, feedback: 'Bẫy: Bạn đã thực hiện phép nhân thay vì phép chia.' },
+                            { text: '$0,5~m/s^2$', isCorrect: false, feedback: 'Sai: Lỗi chia ngược $\\frac{\\Delta t}{\\Delta v}$.' }
+                        ], selected: null
+                    },
+                    {
+                        id: 2,
+                        text: 'Một đơn vị của gia tốc trong hệ SI là $m/s^2$. Ý nghĩa vật lý của con số gia tốc $a = 3~m/s^2$ là gì?',
+                        options: [
+                            { text: 'Trong mỗi giây, vật đi được quãng đường $3~m$.', isCorrect: false, feedback: 'Sai: Đây là định nghĩa của vận tốc trong chuyển động thẳng đều.' },
+                            { text: 'Sau mỗi giây, vận tốc của vật tăng thêm một lượng là $3~m/s$.', isCorrect: true, feedback: 'Chính xác: Gia tốc đặc trưng cho mức độ biến thiên của vận tốc trong một đơn vị thời gian.' },
+                            { text: 'Vật chuyển động được quãng đường $3~m$ sau $3~s$.', isCorrect: false, feedback: 'Sai bản chất khái niệm gia tốc.' },
+                            { text: 'Sau $3~s$ vận tốc vật không thay đổi.', isCorrect: false, feedback: 'Sai: Chuyển động có gia tốc thì vận tốc bắt buộc phải biến đổi.' }
+                        ], selected: null
+                    },
+                    {
+                        id: 3,
+                        text: 'Một xe ô tô đang chạy với vận tốc $54~km/h$ thì hãm phanh chuyển động chậm dần đều, sau $5~s$ xe dừng hẳn. Gia tốc đại số của xe là bao nhiêu?',
+                        options: [
+                            { text: '$3~m/s^2$', isCorrect: false, feedback: 'Bẫy đơn vị và bẫy dấu: Bạn chưa đổi $54~km/h = 15~m/s$ và quên rằng chậm dần đều thì $v$ và $a$ phải trái dấu.' },
+                            { text: '$-3~m/s^2$', isCorrect: true, feedback: 'Đúng: Đổi $v_1 = 15~m/s$, $v_2 = 0$. $a = \\frac{0-15}{5} = -3~m/s^2$. Dấu âm chỉ ra vận tốc đang bị triệt tiêu dần.' },
+                            { text: '$10,8~m/s^2$', isCorrect: false, feedback: 'Lỗi tính toán không đổi đơn vị.' },
+                            { text: '$-10,8~m/s^2$', isCorrect: false, feedback: 'Lỗi tính toán không đổi đơn vị.' }
+                        ], selected: null
+                    },
+                    {
+                        id: 4,
+                        text: 'Dựa trên lập luận công thức $a = \\frac{\\Delta v}{\\Delta t}$, nếu độ dốc của đồ thị vận tốc - thời gian ($v - t$) càng dốc đứng thì:',
+                        options: [
+                            { text: 'Vật chuyển động càng nhanh.', isCorrect: false, feedback: 'Bẫy: Vận tốc lớn mới là chuyển động nhanh, độ dốc lớn chỉ chứng tỏ vận tốc đang thay đổi rất nhanh.' },
+                            { text: 'Gia tốc của vật càng lớn.', isCorrect: true, feedback: 'Chính xác: Độ dốc (hệ số góc) của đồ thị $v - t$ có giá trị bằng đúng gia tốc.' },
+                            { text: 'Vật đang đứng yên.', isCorrect: false, feedback: 'Sai: Đứng yên thì đồ thị là đường nằm ngang trùng với trục hoành.' },
+                            { text: 'Quãng đường đi được càng ngắn.', isCorrect: false, feedback: 'Sai: Không đủ dữ kiện để khẳng định về quãng đường.' }
+                        ], selected: null
+                    }
+                ]);
+
+                const selectOption = (qId, idx) => {
+                    const q = questions.value.find(q => q.id === qId);
+                    if(q.selected === null) {
+                        q.selected = idx;
+                        triggerMathJax();
+                    }
+                };
+
+                const getOptionClass = (q, i) => {
+                    if(q.selected === null) return 'bg-white border-gray-300 hover:bg-indigo-50';
+                    if(q.selected === i) return q.options[i].isCorrect ? 'bg-green-600 text-white border-green-700' : 'bg-red-500 text-white border-red-600';
+                    if(q.options[i].isCorrect) return 'bg-green-100 border-green-500 text-green-900 font-bold';
+                    return 'bg-gray-100 border-gray-200 opacity-60';
+                };
+
+                onMounted(() => { 
+                    triggerMathJax(); 
+                });
+
+                return {
+                    tabs, activeTab, changeTab, toast,
+                    sourceNumbers, tableData, dragStart, drop,
+                    simA, simDt, isRunning, carPos, vFinal, startSim,
+                    questions, selectOption, getOptionClass
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
